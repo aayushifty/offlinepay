@@ -1,0 +1,1963 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OfflinePay — 3D Interactive Protocol Presentation (SCI Pitch 2026)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet">
+  
+  <!-- Three.js loading with CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <style>
+    /* ═══════════════════════════════════════════════════════════════
+       RESET & THEME VARIABLES
+    ═══════════════════════════════════════════════════════════════ */
+    *, *::before, *::after {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+    :root {
+      --bg: #020617;
+      --accent-glow: rgba(16, 185, 129, 0.22);
+      --emerald: #10b981;
+      --emerald-glow: rgba(16, 185, 129, 0.5);
+      --purple: #8b5cf6;
+      --purple-glow: rgba(139, 92, 246, 0.5);
+      --gold: #f59e0b;
+      --gold-glow: rgba(245, 158, 11, 0.5);
+      --cyan: #06b6d4;
+      --cyan-glow: rgba(6, 182, 212, 0.5);
+      --rose: #f43f5e;
+      --rose-glow: rgba(244, 63, 94, 0.5);
+      --card-bg: rgba(9, 16, 30, 0.92);
+      --card-border: rgba(255, 255, 255, 0.12);
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      color: var(--text);
+      transition: background 0.8s ease;
+    }
+
+    /* Ambient Dynamic Backdrop Glow */
+    #ambient-backdrop {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      background: radial-gradient(circle at 75% 45%, var(--accent-glow) 0%, transparent 65%);
+      transition: background 0.8s ease;
+    }
+
+    /* ═══════════════════════════════════════════════════════════════
+       3D WEBGL STAGE (FULLSCREEN)
+    ═══════════════════════════════════════════════════════════════ */
+    #stage-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      cursor: grab;
+    }
+    #stage-canvas:active {
+      cursor: grabbing;
+    }
+
+    /* ═══════════════════════════════════════════════════════════════
+       3D WORLD-TRACKING LABELS OVERLAY (HTML BEACONS)
+    ═══════════════════════════════════════════════════════════════ */
+    #world-labels {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 5;
+      overflow: hidden;
+    }
+    .world-beacon {
+      position: absolute;
+      transform: translate(-50%, -100%);
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 14px;
+      border-radius: 99px;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      white-space: nowrap;
+      background: rgba(9, 16, 30, 0.9);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.75);
+      opacity: 0;
+      transition: opacity 0.35s ease, transform 0.25s ease;
+      will-change: transform, opacity;
+      pointer-events: all;
+      cursor: pointer;
+    }
+    .world-beacon:hover {
+      transform: translate(-50%, -110%) scale(1.05);
+      border-color: rgba(255, 255, 255, 0.4);
+    }
+    .world-beacon.visible {
+      opacity: 1;
+    }
+    .beacon-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      box-shadow: 0 0 10px currentColor;
+      animation: beaconPulse 1.8s infinite;
+    }
+    @keyframes beaconPulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.4); opacity: 0.5; }
+    }
+
+    /* ═══════════════════════════════════════════════════════════════
+       TOP HUD
+    ═══════════════════════════════════════════════════════════════ */
+    #hud {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 60px;
+      padding: 0 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      z-index: 100;
+      background: linear-gradient(180deg, rgba(2, 6, 23, 0.95) 0%, rgba(2, 6, 23, 0) 100%);
+      pointer-events: none;
+    }
+    .hud-interactive {
+      pointer-events: all;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 900;
+      font-size: 15px;
+      letter-spacing: -0.02em;
+    }
+    .brand-logo-icon {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, #10b981, #059669);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 0 16px rgba(16, 185, 129, 0.5);
+    }
+    .brand-logo-icon svg {
+      width: 16px;
+      height: 16px;
+      fill: #030712;
+    }
+    .live-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--emerald);
+      box-shadow: 0 0 14px var(--emerald);
+      animation: pulse-dot 1.8s infinite;
+    }
+    @keyframes pulse-dot {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.4); opacity: 0.4; }
+    }
+    .badge-idea {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      padding: 3px 8px;
+      border-radius: 99px;
+      background: rgba(16, 185, 129, 0.12);
+      color: var(--emerald);
+      border: 1px solid rgba(16, 185, 129, 0.3);
+    }
+    .btn-hud {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 8px;
+      padding: 6px 12px;
+      color: #fff;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.2s ease;
+      font-family: inherit;
+    }
+    .btn-hud:hover {
+      background: rgba(255, 255, 255, 0.12);
+      border-color: rgba(255, 255, 255, 0.25);
+    }
+    .btn-hud-primary {
+      background: var(--emerald);
+      color: #030712;
+      border-color: var(--emerald);
+      box-shadow: 0 0 18px rgba(16, 185, 129, 0.35);
+    }
+    .btn-hud-primary:hover {
+      background: #34d399;
+      border-color: #34d399;
+    }
+    #timer-box {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11.5px;
+      font-weight: 800;
+      color: var(--emerald);
+      background: rgba(16, 185, 129, 0.08);
+      border-color: rgba(16, 185, 129, 0.2);
+    }
+
+    /* Slide Navigation Dots */
+    .dots-strip {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(0, 0, 0, 0.45);
+      padding: 6px 12px;
+      border-radius: 99px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.25);
+      cursor: pointer;
+      transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .dot.active {
+      width: 20px;
+      border-radius: 99px;
+      background: var(--emerald);
+      box-shadow: 0 0 12px var(--emerald);
+    }
+
+    /* Scene Status Pill */
+    #scene-status-pill {
+      position: fixed;
+      top: 72px;
+      right: 28px;
+      z-index: 80;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(9, 16, 30, 0.85);
+      padding: 6px 14px;
+      border-radius: 99px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      backdrop-filter: blur(16px);
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--emerald);
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+      transition: all 0.4s ease;
+    }
+    .scene-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+      box-shadow: 0 0 10px currentColor;
+    }
+
+    /* ═══════════════════════════════════════════════════════════════
+       SLIDE CONTENT (PITCH CARD ON LEFT)
+    ═══════════════════════════════════════════════════════════════ */
+    #pitch-container {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+      display: flex;
+      align-items: center;
+      padding: 70px 36px 36px 36px;
+    }
+    .pitch-card {
+      width: min(460px, 36vw);
+      max-height: 82vh;
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 24px;
+      backdrop-filter: blur(36px);
+      -webkit-backdrop-filter: blur(36px);
+      box-shadow: 
+        0 25px 80px rgba(0, 0, 0, 0.85),
+        0 0 50px rgba(16, 185, 129, 0.06);
+      padding: 26px 28px;
+      pointer-events: all;
+      display: none;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow-y: auto;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+      animation: cardIn 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    .pitch-card.active {
+      display: flex;
+    }
+    @keyframes cardIn {
+      from { opacity: 0; transform: translateX(-35px) scale(0.97); }
+      to { opacity: 1; transform: translateX(0) scale(1); }
+    }
+
+    .card-tagline {
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: var(--emerald);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .card-title {
+      font-size: 26px;
+      font-weight: 900;
+      line-height: 1.18;
+      letter-spacing: -0.02em;
+      margin-bottom: 12px;
+      color: #fff;
+    }
+    .card-subtitle {
+      font-size: 13.5px;
+      line-height: 1.55;
+      color: var(--text-muted);
+      margin-bottom: 18px;
+    }
+
+    /* Key Points / Badges */
+    .feature-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+    .feature-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      background: rgba(255, 255, 255, 0.035);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-size: 12.5px;
+      line-height: 1.45;
+    }
+    .feature-icon {
+      flex-shrink: 0;
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 800;
+      background: rgba(16, 185, 129, 0.15);
+      color: var(--emerald);
+      border: 1px solid rgba(16, 185, 129, 0.3);
+    }
+    .feature-icon.purple {
+      background: rgba(139, 92, 246, 0.15);
+      color: var(--purple);
+      border-color: rgba(139, 92, 246, 0.3);
+    }
+    .feature-icon.rose {
+      background: rgba(244, 63, 94, 0.15);
+      color: var(--rose);
+      border-color: rgba(244, 63, 94, 0.3);
+    }
+    .feature-icon.gold {
+      background: rgba(245, 158, 11, 0.15);
+      color: var(--gold);
+      border-color: rgba(245, 158, 11, 0.3);
+    }
+    .feature-icon.cyan {
+      background: rgba(6, 182, 212, 0.15);
+      color: var(--cyan);
+      border-color: rgba(6, 182, 212, 0.3);
+    }
+
+    /* Metrics Grid */
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+    .metric-box {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 12px;
+      padding: 10px 12px;
+    }
+    .metric-val {
+      font-size: 20px;
+      font-weight: 900;
+      font-family: 'JetBrains Mono', monospace;
+      color: #fff;
+      margin-bottom: 2px;
+    }
+    .metric-label {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    /* Live Interactive Action Box inside Card */
+    .interactive-action-box {
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.08), rgba(6, 182, 212, 0.05));
+      border: 1px solid rgba(16, 185, 129, 0.25);
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 16px;
+    }
+    .interactive-title {
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--emerald);
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .btn-action-trigger {
+      width: 100%;
+      background: var(--emerald);
+      color: #030712;
+      border: none;
+      border-radius: 10px;
+      padding: 9px 14px;
+      font-size: 12.5px;
+      font-weight: 800;
+      font-family: inherit;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      transition: all 0.2s ease;
+      box-shadow: 0 4px 16px rgba(16, 185, 129, 0.35);
+    }
+    .btn-action-trigger:hover {
+      background: #34d399;
+      transform: translateY(-1px);
+    }
+    .btn-action-trigger:active {
+      transform: translateY(1px);
+    }
+    .btn-action-trigger.rose {
+      background: var(--rose);
+      box-shadow: 0 4px 16px rgba(244, 63, 94, 0.35);
+      color: #fff;
+    }
+    .btn-action-trigger.purple {
+      background: var(--purple);
+      box-shadow: 0 4px 16px rgba(139, 92, 246, 0.35);
+      color: #fff;
+    }
+
+    /* Code snippet box */
+    .code-box {
+      background: rgba(0, 0, 0, 0.5);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      color: #38bdf8;
+      overflow-x: auto;
+      margin-bottom: 14px;
+      line-height: 1.45;
+    }
+
+    /* Card Footer Navigation */
+    .card-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-top: 14px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      margin-top: 4px;
+    }
+    .slide-counter {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+    .nav-buttons {
+      display: flex;
+      gap: 8px;
+    }
+    .btn-nav {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 8px;
+      padding: 7px 14px;
+      color: #fff;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.2s ease;
+      font-family: inherit;
+    }
+    .btn-nav:hover {
+      background: rgba(255, 255, 255, 0.14);
+      border-color: rgba(255, 255, 255, 0.28);
+    }
+    .btn-nav-primary {
+      background: var(--emerald);
+      color: #030712;
+      border-color: var(--emerald);
+      box-shadow: 0 0 14px rgba(16, 185, 129, 0.3);
+    }
+    .btn-nav-primary:hover {
+      background: #34d399;
+    }
+
+    /* ═══════════════════════════════════════════════════════════════
+       BOTTOM SHORTCUTS GUIDE
+    ═══════════════════════════════════════════════════════════════ */
+    #shortcuts-bar {
+      position: fixed;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 90;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      background: rgba(9, 16, 30, 0.7);
+      padding: 5px 16px;
+      border-radius: 99px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      backdrop-filter: blur(14px);
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-muted);
+      pointer-events: none;
+    }
+    .key-badge {
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 4px;
+      padding: 1px 6px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      color: #fff;
+      margin-right: 4px;
+    }
+
+    /* Responsive scaling */
+    @media (max-width: 900px) {
+      #pitch-container {
+        padding: 60px 16px 16px 16px;
+        align-items: flex-end;
+      }
+      .pitch-card {
+        width: 100%;
+        max-height: 48vh;
+        border-radius: 18px;
+        padding: 18px 20px;
+      }
+      .card-title {
+        font-size: 20px;
+      }
+      #shortcuts-bar {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Ambient Dynamic Backdrop Glow -->
+  <div id="ambient-backdrop"></div>
+
+  <!-- 3D WebGL Three.js Canvas -->
+  <canvas id="stage-canvas"></canvas>
+
+  <!-- 3D World-Tracking Labels (HTML Beacons) -->
+  <div id="world-labels"></div>
+
+  <!-- Top HUD -->
+  <header id="hud">
+    <div class="hud-interactive">
+      <div class="brand-title">
+        <div class="brand-logo-icon">
+          <svg viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+        </div>
+        <span>OfflinePay</span>
+        <span class="live-dot" title="Live 3D WebGL Simulation"></span>
+        <span class="badge-idea">SCI Pitch 2026</span>
+      </div>
+    </div>
+
+    <!-- Slide Navigation Dots -->
+    <div class="hud-interactive">
+      <div class="dots-strip" id="dots-container"></div>
+    </div>
+
+    <div class="hud-interactive">
+      <div id="timer-box" class="btn-hud">00:00</div>
+      <button class="btn-hud" id="btn-sound" title="Toggle Synthesizer Sound (Key: S)">🔊 Sound</button>
+      <button class="btn-hud" id="btn-autoplay" title="Toggle 12s Autoplay (Key: A)">▶ Auto</button>
+      <button class="btn-hud btn-hud-primary" id="btn-fs" title="Toggle Fullscreen (Key: F)">⛶ Present</button>
+    </div>
+  </header>
+
+  <!-- Scene Status Pill -->
+  <div id="scene-status-pill">
+    <span class="scene-dot"></span>
+    <span id="scene-status-text">3D Protocol Stage</span>
+  </div>
+
+  <!-- Slide Pitch Content Cards -->
+  <main id="pitch-container">
+
+    <!-- Slide 0: Executive Overview -->
+    <section class="pitch-card active" data-slide="0">
+      <div>
+        <div class="card-tagline"><span>🏔️</span> National Financial Frontier</div>
+        <h1 class="card-title">Zero-Connectivity Offline Payments</h1>
+        <p class="card-subtitle">
+          Over 60% of Nepal's rural geography and Himalayan transit routes suffer intermittent or zero cellular connectivity. <strong>OfflinePay</strong> allows digital wallets like eSewa and Khalti to execute bank-grade P2P payments with no internet.
+        </p>
+        <div class="metrics-grid">
+          <div class="metric-box">
+            <div class="metric-val" style="color:var(--emerald);">0 Bytes</div>
+            <div class="metric-label">Internet Required to Pay</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-val" style="color:var(--cyan);">&lt; 40ms</div>
+            <div class="metric-label">Optical Verification Time</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-val" style="color:var(--gold);">NPR 5,000</div>
+            <div class="metric-label">Max Risk-Capped Vault Limit</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-val" style="color:var(--purple);">0 Float</div>
+            <div class="metric-label">Non-Custodial Design</div>
+          </div>
+        </div>
+        <div class="feature-list">
+          <div class="feature-item">
+            <div class="feature-icon">🛡️</div>
+            <div><strong>Non-Custodial:</strong> OfflinePay never touches money. Wallets keep their own ledgers; we issue cryptographic proofs and settlement orders.</div>
+          </div>
+          <div class="feature-item">
+            <div class="feature-icon purple">📱</div>
+            <div><strong>Dual Operation:</strong> Runs entirely on-phone in standalone APK mode or central server mode for banking clusters.</div>
+          </div>
+        </div>
+      </div>
+      <div class="card-footer">
+        <div class="slide-counter">01 / 08</div>
+        <div class="nav-buttons">
+          <button class="btn-nav btn-nav-primary" onclick="goToSlide(1)">Explore Problem →</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Slide 1: The Core Dilemma -->
+    <section class="pitch-card" data-slide="1">
+      <div>
+        <div class="card-tagline" style="color:var(--rose);"><span>⚠️</span> Fundamental Fintech Dilemma</div>
+        <h2 class="card-title">The Offline Double-Spend Paradox</h2>
+        <p class="card-subtitle">
+          Physical cash cannot be duplicated. Pure digital bits can. When two phones have no connection to a central bank, how can a merchant trust that the customer hasn't rolled back their app or spent the same balance elsewhere?
+        </p>
+        <div class="feature-list">
+          <div class="feature-item">
+            <div class="feature-icon rose">⚡</div>
+            <div><strong>The Replay Threat:</strong> An attacker takes a screenshot of an earlier valid QR code and presents it to a tea house.</div>
+          </div>
+          <div class="feature-item">
+            <div class="feature-icon rose">🔄</div>
+            <div><strong>The Vault Rollback Threat:</strong> Restoring an IndexedDB backup or app snapshot to clone money and spend NPR 1,000 twice.</div>
+          </div>
+          <div class="feature-item">
+            <div class="feature-icon">✅</div>
+            <div><strong>The OfflinePay Answer:</strong> Single-use merchant nonces + monotonic counter chain + cryptographic device certificates.</div>
+          </div>
+        </div>
+      </div>
+      <div class="card-footer">
+        <div class="slide-counter">02 / 08</div>
+        <div class="nav-buttons">
+          <button class="btn-nav" onclick="goToSlide(0)">← Back</button>
+          <button class="btn-nav btn-nav-primary" onclick="goToSlide(2)">The Cryptography →</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Slide 2: Hardware Vault Architecture -->
+    <section class="pitch-card" data-slide="2">
+      <div>
+        <div class="card-tagline" style="color:var(--cyan);"><span>🔐</span> Cryptographic Primitives</div>
+        <h2 class="card-title">Device Identity &amp; Monotonic Vault</h2>
+        <p class="card-subtitle">
+          Every device creates a non-extractable <strong>ECDSA P-256</strong> key pair. The private key never leaves the device. The wallet backend validates KYC and registers the public key with OfflinePay.
+        </p>
+        <div class="code-box">
+// Protocol Vault Primitive
+const token = await signObject(privateKey, {
+  txId: randomId(12),
+  cert: deviceCert,     // Signed by OfflinePay
+  amount: 200,          // Deducted from vault
+  counter: counter + 1, // Monotonic increment
+  prevHash: lastHash,   // Cryptographic chain
+  nonce: req.nonce      // Single-use merchant nonce
+});
+        </div>
+        <div class="feature-list">
+          <div class="feature-item">
+            <div class="feature-icon cyan">📜</div>
+            <div><strong>Device Certificate:</strong> Signed by OfflinePay issuer key; binds device public key, wallet, and user identity.</div>
+          </div>
+          <div class="feature-item">
+            <div class="feature-icon">🔒</div>
+            <div><strong>Locked Pre-Allocation:</strong> Loading money into the vault locks NPR X on the partner wallet ledger first.</div>
+          </div>
+        </div>
+      </div>
+      <div class="card-footer">
+        <div class="slide-counter">03 / 08</div>
+        <div class="nav-buttons">
+          <button class="btn-nav" onclick="goToSlide(1)">← Back</button>
+          <button class="btn-nav btn-nav-primary" onclick="goToSlide(3)">Payment Handshake →</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Slide 3: The Payment Ritual -->
+    <section class="pitch-card" data-slide="3">
+      <div>
+        <div class="card-tagline" style="color:var(--emerald);"><span>⚡</span> 40ms Optical Handshake</div>
+        <h2 class="card-title">Peer-to-Peer QR Handshake</h2>
+        <p class="card-subtitle">
+          Payment happens entirely peer-to-peer via camera and screen. No Bluetooth pairing headaches, no NFC chip requirements, works on any budget smartphone.
+        </p>
+        <div class="interactive-action-box">
+          <div class="interactive-title">
+            <span>Live Simulation</span>
+            <span style="color:#fff;font-family:'JetBrains Mono'">Rs 200.00</span>
+          </div>
+          <button class="btn-action-trigger" id="btn-trigger-pay" onclick="simulatePaymentFlow()">
+            <span>⚡ Trigger Optical P2P Payment</span>
+          </button>
+        </div>
+        <div class="feature-list">
+          <div class="feature-item">
+            <div class="feature-icon">1</div>
+            <div><strong>Request:</strong> Payee (PayB) displays request QR with a cryptographic random nonce.</div>
+          </div>
+          <div class="feature-item">
+            <div class="feature-icon">2</div>
+            <div><strong>Sign &amp; Pay:</strong> Payer (PayA) scans request, signs token with P-256 private key, shows payment QR.</div>
+          </div>
+          <div class="feature-item">
+            <div class="feature-icon">3</div>
+            <div><strong>Verify:</strong> Payee scans token, verifies certificate, signature, and nonce. Instant green check!</div>
+          </div>
+        </div>
+      </div>
+      <div class="card-footer">
+        <div class="slide-counter">04 / 08</div>
+        <div class="nav-buttons">
+          <button class="btn-nav" onclick="goToSlide(2)">← Back</button>
+          <button class="btn-nav btn-nav-primary" onclick="goToSlide(4)">Attack Simulation →</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Slide 4: Live Attack Simulation -->
+    <section class="pitch-card" data-slide="4">
+      <div>
+        <div class="card-tagline" style="color:var(--rose);"><span>🚩</span> Live Attack Defense</div>
+        <h2 class="card-title">Catching Rollbacks &amp; Tampering</h2>
+        <p class="card-subtitle">
+          What happens when a fraudster tries to attack the protocol? Let's trigger a vault rollback where an attacker restores their balance to spend counter #1 twice.
+        </p>
+        <div class="interactive-action-box" style="background:rgba(244,63,94,0.08);border-color:rgba(244,63,94,0.3);">
+          <div class="interactive-title" style="color:var(--rose);">
+            <span>Attack Simulator</span>
+            <span style="color:#fff;font-family:'JetBrains Mono'">Replay Counter #1</span>
+          </div>
+          <button class="btn-action-trigger rose" id="btn-trigger-attack" onclick="simulateAttackFlow()">
+            <span>🚨 Execute Rollback &amp; Double-Spend Attack</span>
+          </button>
+        </div>
+        <div class="feature-list">
+          <div class="feature-item">
+            <div class="feature-icon rose">❌</div>
+            <div><strong>Tampering Prevented:</strong> Modifying amount from Rs 200 to Rs 2000 invalidates the ECDSA signature offline.</div>
+          </div>
+          <div class="feature-item">
+            <div class="feature-icon rose">🛑</div>
+            <div><strong>Replay Blocked:</strong> Showing the same payment token twice is rejected immediately because the request nonce is already marked consumed.</div>
+          </div>
+        </div>
+      </div>
+      <div class="card-footer">
+        <div class="slide-counter">05 / 08</div>
+        <div class="nav-buttons">
+          <button class="btn-nav" onclick="goToSlide(3)">← Back</button>
+          <button class="btn-nav btn-nav-primary" onclick="goToSlide(5)">Settlement Engine →</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Slide 5: Settlement & Webhook Engine -->
+    <section class="pitch-card" data-slide="5">
+      <div>
+        <div class="card-tagline" style="color:var(--emerald);"><span>☁️</span> Online Reconnection</div>
+        <h2 class="card-title">Idempotent Settlement Engine</h2>
+        <p class="card-subtitle">
+          When either phone regains cellular or Wi-Fi connectivity, pending signed tokens are synced to the OfflinePay API via <code>POST /v1/sync</code>.
+        </p>
+        <div class="interactive-action-box">
+          <div class="interactive-title">
+            <span>Cloud Sync</span>
+            <span style="color:var(--emerald);">POST /v1/sync</span>
+          </div>
+          <button class="btn-action-trigger" onclick="simulateSyncFlow()">
+            <span>☁️ Sync Pending Transactions to API</span>
+          </button>
+        </div>
+        <div class="feature-list">
+          <div class="feature-item">
+            <div class="feature-icon">🔄</div>
+            <div><strong>Idempotent Processing:</strong> Tokens can be uploaded by the merchant, customer, or multiple times without double-crediting.</div>
+          </div>
+          <div class="feature-item">
+            <div class="feature-icon purple">📡</div>
+            <div><strong>Automated Webhooks:</strong> Dispatches <code>settlement.debit</code> to PayA and <code>settlement.credit</code> to PayB.</div>
+          </div>
+        </div>
+      </div>
+      <div class="card-footer">
+        <div class="slide-counter">06 / 08</div>
+        <div class="nav-buttons">
+          <button class="btn-nav" onclick="goToSlide(4)">← Back</button>
+          <button class="btn-nav btn-nav-primary" onclick="goToSlide(6)">Quarantine &amp; Revocation →</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Slide 6: Fraud Quarantine & Revocations -->
+    <section class="pitch-card" data-slide="6">
+      <div>
+        <div class="card-tagline" style="color:var(--rose);"><span>🛡️</span> Zero-Loss Quarantine</div>
+        <h2 class="card-title">Instant Device Lockdown</h2>
+        <p class="card-subtitle">
+          If an attacker split a double-spend across two distinct offline merchants, the central engine catches the conflict the instant the first duplicate counter arrives.
+        </p>
+        <div class="feature-list">
+          <div class="feature-item">
+            <div class="feature-icon rose">🔒</div>
+            <div><strong>Device Freeze:</strong> The offending device ID is immediately marked <code>frozen</code>. No further loads or certs are permitted.</div>
+          </div>
+          <div class="feature-item">
+            <div class="feature-icon rose">📡</div>
+            <div><strong>Global Revocation List:</strong> <code>GET /v1/revocations</code> pushes the blacklist to all connected merchant terminals.</div>
+          </div>
+          <div class="feature-item">
+            <div class="feature-icon">💰</div>
+            <div><strong>Capped Exposure:</strong> Because vault limit is capped (Rs 5,000 KYC limit), max financial exposure is strictly bounded and indemnified.</div>
+          </div>
+        </div>
+      </div>
+      <div class="card-footer">
+        <div class="slide-counter">07 / 08</div>
+        <div class="nav-buttons">
+          <button class="btn-nav" onclick="goToSlide(5)">← Back</button>
+          <button class="btn-nav btn-nav-primary" onclick="goToSlide(7)">National Impact →</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Slide 7: Inter-Wallet Netting & National Vision -->
+    <section class="pitch-card" data-slide="7">
+      <div>
+        <div class="card-tagline" style="color:var(--gold);"><span>🌐</span> Macro Financial Network</div>
+        <h2 class="card-title">Inter-Wallet Net Settlement</h2>
+        <p class="card-subtitle">
+          PayA and PayB do not need to exchange money for every Rs 200 transaction. OfflinePay computes real-time multilateral netting (e.g., <em>PayA owes PayB Rs 200</em>) settled via standard national clearinghouses (NCHL / RTGS).
+        </p>
+        <div class="metrics-grid">
+          <div class="metric-box">
+            <div class="metric-val" style="color:var(--gold);">100%</div>
+            <div class="metric-label">Audit Trail Integrity</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-val" style="color:var(--emerald);">4 Lines</div>
+            <div class="metric-label">SDK Embed Code</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-val" style="color:var(--cyan);">Android</div>
+            <div class="metric-label">StrongBox Hardware Ready</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-val" style="color:var(--purple);">eSewa / Khalti</div>
+            <div class="metric-label">Plug &amp; Play Architecture</div>
+          </div>
+        </div>
+        <div class="interactive-action-box" style="background:rgba(245,158,11,0.08);border-color:rgba(245,158,11,0.25);">
+          <button class="btn-action-trigger" style="background:var(--gold);color:#030712;" onclick="goToSlide(0)">
+            <span>↺ Restart Presentation</span>
+          </button>
+        </div>
+      </div>
+      <div class="card-footer">
+        <div class="slide-counter">08 / 08</div>
+        <div class="nav-buttons">
+          <button class="btn-nav" onclick="goToSlide(6)">← Back</button>
+          <button class="btn-nav btn-nav-primary" onclick="goToSlide(0)">Restart ↺</button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Bottom Shortcuts Guide -->
+  <footer id="shortcuts-bar">
+    <span><span class="key-badge">←</span><span class="key-badge">→</span> Navigate</span>
+    <span><span class="key-badge">Space</span> Next</span>
+    <span><span class="key-badge">Drag</span> Orbit 3D</span>
+    <span><span class="key-badge">S</span> Sound</span>
+    <span><span class="key-badge">A</span> Autoplay</span>
+    <span><span class="key-badge">F</span> Fullscreen</span>
+  </footer>
+
+  <!-- ═══════════════════════════════════════════════════════════════
+       INTERACTIVE THREE.JS SIMULATION & AUDIO ENGINE
+  ═══════════════════════════════════════════════════════════════ -->
+  <script>
+    /* ─── WEB AUDIO PROCEDURAL SYNTHESIZER ─── */
+    let audioCtx = null;
+    let soundOn = true;
+
+    function initAudio() {
+      if (!audioCtx) {
+        const AudioClass = window.AudioContext || window.webkitAudioContext;
+        if (AudioClass) audioCtx = new AudioClass();
+      }
+    }
+
+    function playWhoosh() {
+      if (!soundOn || !audioCtx) return;
+      try {
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(140, audioCtx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(580, audioCtx.currentTime + 0.15);
+        osc.frequency.exponentialRampToValueAtTime(80, audioCtx.currentTime + 0.38);
+        gain.gain.setValueAtTime(0.01, audioCtx.currentTime);
+        gain.gain.linearRampToValueAtTime(0.18, audioCtx.currentTime + 0.08);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.38);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.4);
+      } catch (e) {}
+    }
+
+    function playChime() {
+      if (!soundOn || !audioCtx) return;
+      try {
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        [523.25, 659.25, 783.99, 1046.50].forEach((f, i) => {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(f, audioCtx.currentTime + i * 0.06);
+          gain.gain.setValueAtTime(0.001, audioCtx.currentTime + i * 0.06);
+          gain.gain.linearRampToValueAtTime(0.12, audioCtx.currentTime + i * 0.06 + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + i * 0.06 + 0.35);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(audioCtx.currentTime + i * 0.06);
+          osc.stop(audioCtx.currentTime + i * 0.06 + 0.38);
+        });
+      } catch (e) {}
+    }
+
+    function playScanLaser() {
+      if (!soundOn || !audioCtx) return;
+      try {
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(1800, audioCtx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(320, audioCtx.currentTime + 0.22);
+        gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.22);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.24);
+      } catch (e) {}
+    }
+
+    function playAlarm() {
+      if (!soundOn || !audioCtx) return;
+      try {
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        [880, 440, 880, 440].forEach((f, i) => {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'square';
+          osc.frequency.setValueAtTime(f, audioCtx.currentTime + i * 0.1);
+          gain.gain.setValueAtTime(0.06, audioCtx.currentTime + i * 0.1);
+          gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + i * 0.1 + 0.09);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(audioCtx.currentTime + i * 0.1);
+          osc.stop(audioCtx.currentTime + i * 0.1 + 0.1);
+        });
+      } catch (e) {}
+    }
+
+    function playCoins() {
+      if (!soundOn || !audioCtx) return;
+      try {
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        [987.77, 1318.51, 1567.98, 2093.00].forEach((f, i) => {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(f, audioCtx.currentTime + i * 0.04);
+          gain.gain.setValueAtTime(0.001, audioCtx.currentTime + i * 0.04);
+          gain.gain.linearRampToValueAtTime(0.12, audioCtx.currentTime + i * 0.04 + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + i * 0.04 + 0.25);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(audioCtx.currentTime + i * 0.04);
+          osc.stop(audioCtx.currentTime + i * 0.04 + 0.28);
+        });
+      } catch (e) {}
+    }
+
+    /* ─── 3D THREE.JS WORLD & OBJECT STATE ─── */
+    let scene, camera, renderer;
+    let worldGroup;
+    let currentSlide = 0;
+    const totalSlides = 8;
+    let autoplayTimer = null;
+    let presentationStartTime = Date.now();
+
+    // Scene Groups & Key Elements
+    let payerPhoneGroup, payeePhoneGroup;
+    let vaultGroup, counterRings = [];
+    let cellTowerGroup, towerSignalRings = [];
+    let laserBeamMesh, opticalPacketsGroup;
+    let settlementCloudGroup, ledgerPillarsGroup;
+    let quarantineCageGroup;
+    let cyberParticles;
+
+    let isUserDragging = false, lastMouse = { x: 0, y: 0 };
+    let worldRotY = 0.25, worldRotX = 0.12;
+    let targetWorldRotY = 0.25, targetWorldRotX = 0.12;
+
+    // 3D Anchors for HTML world-tracking beacons
+    const anchors = {
+      payerPhone: new THREE.Vector3(-4.5, 2.8, 1.2),
+      payeePhone: new THREE.Vector3(4.5, 2.8, 1.2),
+      vault: new THREE.Vector3(-4.5, 5.2, 1.2),
+      cellTower: new THREE.Vector3(0, 7.5, -6),
+      opticalBeam: new THREE.Vector3(0, 3.2, 1.2),
+      settlementCore: new THREE.Vector3(0, 8.5, 0),
+      quarantine: new THREE.Vector3(-4.5, 3.5, 1.2),
+      netting: new THREE.Vector3(0, 5.5, -2)
+    };
+
+    // Slide Camera & Theme Configurations
+    const slideConfigs = [
+      { // 0: Overview
+        title: "Frontier Overview",
+        cam: { x: 6.5, y: 6.8, z: 13.5, lookX: 0.5, lookY: 1.8, lookZ: 0 },
+        accentGlow: "rgba(16, 185, 129, 0.22)",
+        statusText: "Ecosystem: Zero Connectivity",
+        statusColor: "#10b981",
+        beacons: ['payerPhone', 'payeePhone', 'cellTower']
+      },
+      { // 1: Double-Spend Dilemma
+        title: "Offline Dilemma",
+        cam: { x: 1.5, y: 4.8, z: 9.8, lookX: 0.0, lookY: 2.2, lookZ: -1.5 },
+        accentGlow: "rgba(244, 63, 94, 0.25)",
+        statusText: "Signal Lost: 0 Bars",
+        statusColor: "#f43f5e",
+        beacons: ['cellTower', 'payerPhone']
+      },
+      { // 2: Hardware Vault
+        title: "Cryptographic Vault",
+        cam: { x: -3.2, y: 4.2, z: 7.2, lookX: -4.0, lookY: 3.5, lookZ: 1.2 },
+        accentGlow: "rgba(6, 182, 212, 0.28)",
+        statusText: "ECDSA P-256 Vault Active",
+        statusColor: "#06b6d4",
+        beacons: ['vault', 'payerPhone']
+      },
+      { // 3: P2P Payment Handshake
+        title: "P2P QR Handshake",
+        cam: { x: 0.0, y: 4.2, z: 9.2, lookX: 0.0, lookY: 2.5, lookZ: 1.2 },
+        accentGlow: "rgba(16, 185, 129, 0.28)",
+        statusText: "Optical Handshake: 40ms",
+        statusColor: "#10b981",
+        beacons: ['opticalBeam', 'payerPhone', 'payeePhone']
+      },
+      { // 4: Live Attack Simulation
+        title: "Rollback Attack Defense",
+        cam: { x: -2.8, y: 4.0, z: 7.8, lookX: -3.8, lookY: 3.2, lookZ: 1.2 },
+        accentGlow: "rgba(244, 63, 94, 0.32)",
+        statusText: "🚩 Fraud Alarm: Counter Reused",
+        statusColor: "#f43f5e",
+        beacons: ['quarantine', 'vault']
+      },
+      { // 5: Reconnection & Settlement
+        title: "Cloud Settlement Core",
+        cam: { x: 3.2, y: 9.5, z: 12.8, lookX: 0.0, lookY: 5.5, lookZ: 0.0 },
+        accentGlow: "rgba(16, 185, 129, 0.26)",
+        statusText: "Online: POST /v1/sync",
+        statusColor: "#10b981",
+        beacons: ['settlementCore']
+      },
+      { // 6: Quarantine Lockdown
+        title: "Device Quarantine",
+        cam: { x: -2.5, y: 4.5, z: 8.5, lookX: -4.0, lookY: 3.0, lookZ: 1.2 },
+        accentGlow: "rgba(244, 63, 94, 0.3)",
+        statusText: "Device Quarantined & Blacklisted",
+        statusColor: "#f43f5e",
+        beacons: ['quarantine']
+      },
+      { // 7: Inter-Wallet Netting
+        title: "Multilateral Netting",
+        cam: { x: 0.0, y: 7.5, z: 13.5, lookX: 0.0, lookY: 4.0, lookZ: -1.0 },
+        accentGlow: "rgba(245, 158, 11, 0.28)",
+        statusText: "Inter-Wallet Settlement Active",
+        statusColor: "#f59e0b",
+        beacons: ['netting', 'settlementCore']
+      }
+    ];
+
+    let currentCamTarget = slideConfigs[0].cam;
+
+    /* ─── PROCEDURAL TEXTURE GENERATORS FOR PHONE SCREENS ─── */
+    function createPhoneScreenCanvas(brand, type, balance, counter, state) {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 1024;
+      const ctx = c.getContext('2d');
+
+      // Phone Background
+      ctx.fillStyle = '#0a0f1d';
+      ctx.fillRect(0, 0, 512, 1024);
+
+      // Header Bar
+      const headerColor = brand === 'paya' ? '#10b981' : '#8b5cf6';
+      ctx.fillStyle = headerColor;
+      ctx.fillRect(0, 0, 512, 140);
+
+      // Header Text
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 36px "Plus Jakarta Sans", sans-serif';
+      ctx.fillText(brand === 'paya' ? 'PayA Wallet' : 'PayB Merchant', 36, 75);
+
+      ctx.fillStyle = 'rgba(255,255,255,0.8)';
+      ctx.font = '22px "Plus Jakarta Sans", sans-serif';
+      ctx.fillText(brand === 'paya' ? 'Personal Account' : 'Himalaya Tea House', 36, 115);
+
+      // Offline Badge Pill
+      ctx.fillStyle = state === 'online' ? 'rgba(16, 185, 129, 0.2)' : 'rgba(244, 63, 94, 0.25)';
+      ctx.strokeStyle = state === 'online' ? '#10b981' : '#f43f5e';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(330, 48, 145, 45, 22);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = state === 'online' ? '#10b981' : '#f43f5e';
+      ctx.font = 'bold 18px "Plus Jakarta Sans", sans-serif';
+      ctx.fillText(state === 'online' ? '● ONLINE' : '● OFFLINE', 355, 77);
+
+      // Balance Card
+      ctx.fillStyle = '#141d33';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(36, 170, 440, 180, 24);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '20px "Plus Jakarta Sans", sans-serif';
+      ctx.fillText(brand === 'paya' ? 'Offline Vault Balance' : 'Today\'s Total Received', 64, 218);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 44px "JetBrains Mono", monospace';
+      ctx.fillText(`NPR ${balance}`, 64, 280);
+
+      ctx.fillStyle = headerColor;
+      ctx.font = 'bold 18px "JetBrains Mono", monospace';
+      ctx.fillText(`Counter #${counter}  •  KYC Verified`, 64, 320);
+
+      // Center Action / QR Container
+      ctx.fillStyle = '#111827';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+      ctx.beginPath();
+      ctx.roundRect(36, 380, 440, 460, 28);
+      ctx.fill();
+      ctx.stroke();
+
+      if (type === 'qr') {
+        // Draw Stylized Cyber QR
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(86, 430, 340, 340);
+
+        // QR Dark blocks
+        ctx.fillStyle = '#0a0f1d';
+        // Corners
+        ctx.fillRect(116, 460, 80, 80);
+        ctx.fillRect(316, 460, 80, 80);
+        ctx.fillRect(116, 660, 80, 80);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(136, 480, 40, 40);
+        ctx.fillRect(336, 480, 40, 40);
+        ctx.fillRect(136, 680, 40, 40);
+
+        // Random matrix bits pattern
+        ctx.fillStyle = '#0a0f1d';
+        for (let i = 0; i < 12; i++) {
+          for (let j = 0; j < 12; j++) {
+            if ((i + j * 3) % 2 === 0) {
+              ctx.fillRect(220 + (i % 4) * 20, 460 + j * 22, 16, 16);
+            }
+          }
+        }
+
+        // Center Security Shield
+        ctx.fillStyle = headerColor;
+        ctx.beginPath();
+        ctx.arc(256, 600, 32, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#030712';
+        ctx.font = 'bold 22px "Plus Jakarta Sans"';
+        ctx.fillText('OP', 241, 608);
+
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = 'bold 20px "Plus Jakarta Sans"';
+        ctx.fillText('Optical Token • ECDSA Signed', 115, 805);
+      } else {
+        // POS Scanner / Status Mode
+        ctx.fillStyle = 'rgba(16, 185, 129, 0.1)';
+        ctx.strokeStyle = '#10b981';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.roundRect(76, 450, 360, 260, 20);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#10b981';
+        ctx.font = 'bold 36px "Plus Jakarta Sans"';
+        ctx.fillText('Ready to Scan', 145, 560);
+
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '22px "Plus Jakarta Sans"';
+        ctx.fillText('Point at customer code', 135, 615);
+      }
+
+      // Bottom Button Bar
+      ctx.fillStyle = headerColor;
+      ctx.beginPath();
+      ctx.roundRect(56, 880, 400, 85, 24);
+      ctx.fill();
+
+      ctx.fillStyle = '#030712';
+      ctx.font = 'bold 26px "Plus Jakarta Sans", sans-serif';
+      ctx.fillText(brand === 'paya' ? 'Pay Rs 200 (Offline)' : 'Receive Rs 200 (QR)', 110, 933);
+
+      return c;
+    }
+
+    /* ─── INITIALIZE 3D STAGE & ASSETS ─── */
+    function init3DStage() {
+      const canvas = document.getElementById('stage-canvas');
+      scene = new THREE.Scene();
+      scene.fog = new THREE.FogExp2(0x020617, 0.026);
+
+      camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.1, 1000);
+      camera.position.set(currentCamTarget.x, currentCamTarget.y, currentCamTarget.z);
+
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+
+      function updateProjection() {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        camera.aspect = w / h;
+        // Rightward offset: aligns the 3D world into the open right ~65% of screen on desktop
+        if (w > 900) {
+          camera.setViewOffset(w, h, -w * 0.15, 0, w, h);
+        } else {
+          camera.clearViewOffset();
+        }
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h);
+      }
+      updateProjection();
+      window.addEventListener('resize', updateProjection);
+
+      worldGroup = new THREE.Group();
+      scene.add(worldGroup);
+
+      // Ambient & Directional Lights
+      const ambientLight = new THREE.AmbientLight(0xffffff, 0.85);
+      scene.add(ambientLight);
+
+      const sun = new THREE.DirectionalLight(0xffffff, 1.4);
+      sun.position.set(16, 28, 14);
+      sun.castShadow = true;
+      scene.add(sun);
+
+      const emeraldPoint = new THREE.PointLight(0x10b981, 4.0, 40);
+      emeraldPoint.position.set(-6, 6, 4);
+      scene.add(emeraldPoint);
+
+      const purplePoint = new THREE.PointLight(0x8b5cf6, 4.0, 40);
+      purplePoint.position.set(6, 6, 4);
+      scene.add(purplePoint);
+
+      const goldPoint = new THREE.PointLight(0xf59e0b, 3.0, 35);
+      goldPoint.position.set(0, 10, -2);
+      scene.add(goldPoint);
+
+      // Cyber Ground Grid
+      const grid = new THREE.GridHelper(90, 45, 0x10b981, 0x1e293b);
+      grid.position.y = -0.05;
+      scene.add(grid);
+
+      // Low-poly Himalayan Mountain Ridge in Background
+      const mountainGeo = new THREE.ConeGeometry(9, 14, 5);
+      const mountainMat = new THREE.MeshStandardMaterial({ color: 0x071120, roughness: 0.9, flatShading: true });
+      for (let m = 0; m < 9; m++) {
+        const mount = new THREE.Mesh(mountainGeo, mountainMat);
+        mount.position.set(-36 + m * 9, 3.5, -24 - (m % 3) * 4);
+        mount.scale.set(1 + (m % 3) * 0.4, 0.85 + (m % 2) * 0.5, 1);
+        worldGroup.add(mount);
+      }
+
+      // ── BUILD PAYER PHONE (PayA - Customer Device) ──
+      payerPhoneGroup = new THREE.Group();
+      payerPhoneGroup.position.set(-4.5, 1.8, 1.2);
+
+      const phoneBodyGeo = new THREE.BoxGeometry(2.3, 4.6, 0.28);
+      const phoneBodyMat = new THREE.MeshStandardMaterial({ color: 0x111827, metalness: 0.85, roughness: 0.25 });
+      const payerBody = new THREE.Mesh(phoneBodyGeo, phoneBodyMat);
+      payerPhoneGroup.add(payerBody);
+
+      // Screen with dynamic canvas
+      const payerScreenGeo = new THREE.PlaneGeometry(2.1, 4.3);
+      const payerCanvas = createPhoneScreenCanvas('paya', 'qr', '1,000.00', 1, 'offline');
+      const payerTex = new THREE.CanvasTexture(payerCanvas);
+      const payerScreenMat = new THREE.MeshBasicMaterial({ map: payerTex });
+      const payerScreen = new THREE.Mesh(payerScreenGeo, payerScreenMat);
+      payerScreen.position.z = 0.145;
+      payerPhoneGroup.add(payerScreen);
+
+      // Glowing Emerald Edge Ring
+      const payerGlowGeo = new THREE.RingGeometry(1.6, 1.7, 32);
+      const payerGlowMat = new THREE.MeshBasicMaterial({ color: 0x10b981, side: THREE.DoubleSide });
+      const payerGlow = new THREE.Mesh(payerGlowGeo, payerGlowMat);
+      payerGlow.position.z = -0.15;
+      payerPhoneGroup.add(payerGlow);
+
+      worldGroup.add(payerPhoneGroup);
+
+      // ── BUILD 3D HOLOGRAPHIC HARDWARE VAULT (Floats Above Payer Phone) ──
+      vaultGroup = new THREE.Group();
+      vaultGroup.position.set(-4.5, 4.8, 1.2);
+
+      // Crystal Wireframe Cube
+      const vaultCubeGeo = new THREE.BoxGeometry(1.5, 1.5, 1.5);
+      const vaultCubeMat = new THREE.MeshStandardMaterial({
+        color: 0x06b6d4,
+        transparent: true,
+        opacity: 0.45,
+        roughness: 0.1,
+        metalness: 0.9,
+        wireframe: false
+      });
+      const vaultCube = new THREE.Mesh(vaultCubeGeo, vaultCubeMat);
+      vaultGroup.add(vaultCube);
+
+      const vaultEdge = new THREE.LineSegments(
+        new THREE.EdgesGeometry(vaultCubeGeo),
+        new THREE.LineBasicMaterial({ color: 0x38bdf8, linewidth: 2 })
+      );
+      vaultGroup.add(vaultEdge);
+
+      // Internal Golden Balance Core
+      const balanceCoreGeo = new THREE.SphereGeometry(0.38, 24, 24);
+      const balanceCoreMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xf59e0b, emissiveIntensity: 0.6, metalness: 0.9 });
+      const balanceCore = new THREE.Mesh(balanceCoreGeo, balanceCoreMat);
+      vaultGroup.add(balanceCore);
+
+      // Rotating Cryptographic Rings
+      for (let r = 0; r < 3; r++) {
+        const ringGeo = new THREE.TorusGeometry(0.72 + r * 0.18, 0.025, 12, 48);
+        const ringMat = new THREE.MeshBasicMaterial({ color: r === 0 ? 0x10b981 : (r === 1 ? 0x06b6d4 : 0xf59e0b) });
+        const ring = new THREE.Mesh(ringGeo, ringMat);
+        ring.rotation.x = Math.PI / (r + 1.5);
+        vaultGroup.add(ring);
+        counterRings.push(ring);
+      }
+
+      worldGroup.add(vaultGroup);
+
+      // ── BUILD PAYEE PHONE (PayB - Merchant Terminal) ──
+      payeePhoneGroup = new THREE.Group();
+      payeePhoneGroup.position.set(4.5, 1.8, 1.2);
+
+      const payeeBody = new THREE.Mesh(phoneBodyGeo, new THREE.MeshStandardMaterial({ color: 0x171228, metalness: 0.85, roughness: 0.25 }));
+      payeePhoneGroup.add(payeeBody);
+
+      const payeeScreenGeo = new THREE.PlaneGeometry(2.1, 4.3);
+      const payeeCanvas = createPhoneScreenCanvas('payb', 'scan', '5,000.00', 12, 'offline');
+      const payeeTex = new THREE.CanvasTexture(payeeCanvas);
+      const payeeScreenMat = new THREE.MeshBasicMaterial({ map: payeeTex });
+      const payeeScreen = new THREE.Mesh(payeeScreenGeo, payeeScreenMat);
+      payeeScreen.position.z = 0.145;
+      payeePhoneGroup.add(payeeScreen);
+
+      // Purple Glow Ring
+      const payeeGlow = new THREE.Mesh(payerGlowGeo, new THREE.MeshBasicMaterial({ color: 0x8b5cf6, side: THREE.DoubleSide }));
+      payeeGlow.position.z = -0.15;
+      payeePhoneGroup.add(payeeGlow);
+
+      worldGroup.add(payeePhoneGroup);
+
+      // ── BUILD OPTICAL QR LASER SCANNING BEAM & DATA PACKETS ──
+      const beamGeo = new THREE.CylinderGeometry(0.12, 0.45, 9.0, 16);
+      beamGeo.rotateZ(Math.PI / 2);
+      const beamMat = new THREE.MeshBasicMaterial({ color: 0x10b981, transparent: true, opacity: 0.65 });
+      laserBeamMesh = new THREE.Mesh(beamGeo, beamMat);
+      laserBeamMesh.position.set(0, 2.6, 1.2);
+      laserBeamMesh.visible = false;
+      worldGroup.add(laserBeamMesh);
+
+      // Floating Data Packets
+      opticalPacketsGroup = new THREE.Group();
+      for (let p = 0; p < 12; p++) {
+        const packet = new THREE.Mesh(
+          new THREE.SphereGeometry(0.12, 12, 12),
+          new THREE.MeshBasicMaterial({ color: 0x34d399 })
+        );
+        packet.position.set(-4.0 + (p / 12) * 8.0, 2.6, 1.2);
+        opticalPacketsGroup.add(packet);
+      }
+      opticalPacketsGroup.visible = false;
+      worldGroup.add(opticalPacketsGroup);
+
+      // ── BUILD PROCEDURAL CELLULAR TOWER (Signal Indicator) ──
+      cellTowerGroup = new THREE.Group();
+      cellTowerGroup.position.set(0, 0, -6);
+
+      // Lattice Tower Mast
+      const towerMastGeo = new THREE.CylinderGeometry(0.3, 1.2, 8.5, 4);
+      const towerMastMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.8, roughness: 0.4, wireframe: true });
+      const towerMast = new THREE.Mesh(towerMastGeo, towerMastMat);
+      towerMast.position.y = 4.25;
+      cellTowerGroup.add(towerMast);
+
+      // Top Beacon Sphere
+      const beaconSphereGeo = new THREE.SphereGeometry(0.35, 16, 16);
+      const beaconSphereMat = new THREE.MeshBasicMaterial({ color: 0xf43f5e });
+      const towerBeacon = new THREE.Mesh(beaconSphereGeo, beaconSphereMat);
+      towerBeacon.position.y = 8.6;
+      cellTowerGroup.add(towerBeacon);
+
+      // Emitted Signal Arcs
+      for (let s = 1; s <= 4; s++) {
+        const ring = new THREE.Mesh(
+          new THREE.RingGeometry(s * 0.9, s * 0.9 + 0.12, 32),
+          new THREE.MeshBasicMaterial({ color: 0xf43f5e, side: THREE.DoubleSide, transparent: true, opacity: 0.7 - s * 0.12 })
+        );
+        ring.position.y = 8.6;
+        ring.rotation.x = Math.PI / 2;
+        cellTowerGroup.add(ring);
+        towerSignalRings.push(ring);
+      }
+      worldGroup.add(cellTowerGroup);
+
+      // ── BUILD CENTRAL SETTLEMENT MONOLITH (Cloud Core) ──
+      settlementCloudGroup = new THREE.Group();
+      settlementCloudGroup.position.set(0, 6.5, 0);
+
+      const spireGeo = new THREE.OctahedronGeometry(2.0, 1);
+      const spireMat = new THREE.MeshStandardMaterial({
+        color: 0x10b981,
+        emissive: 0x059669,
+        emissiveIntensity: 0.5,
+        roughness: 0.2,
+        metalness: 0.9
+      });
+      const spire = new THREE.Mesh(spireGeo, spireMat);
+      settlementCloudGroup.add(spire);
+
+      // Dual Orbiting Halo Rings
+      const halo1 = new THREE.Mesh(
+        new THREE.TorusGeometry(3.0, 0.08, 16, 64),
+        new THREE.MeshBasicMaterial({ color: 0x06b6d4 })
+      );
+      halo1.rotation.x = Math.PI / 3;
+      settlementCloudGroup.add(halo1);
+
+      const halo2 = new THREE.Mesh(
+        new THREE.TorusGeometry(3.6, 0.08, 16, 64),
+        new THREE.MeshBasicMaterial({ color: 0xf59e0b })
+      );
+      halo2.rotation.y = Math.PI / 4;
+      settlementCloudGroup.add(halo2);
+
+      settlementCloudGroup.scale.set(0.001, 0.001, 0.001); // starts hidden until slide 5
+      worldGroup.add(settlementCloudGroup);
+
+      // ── BUILD DUAL LEDGER PILLARS (PayA & PayB Netting) ──
+      ledgerPillarsGroup = new THREE.Group();
+      ledgerPillarsGroup.position.set(0, 0, -2);
+
+      // PayA Pillar
+      const payaPillar = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.8, 0.8, 4.5, 24),
+        new THREE.MeshStandardMaterial({ color: 0x10b981, metalness: 0.6, roughness: 0.2 })
+      );
+      payaPillar.position.set(-3.2, 2.25, 0);
+      ledgerPillarsGroup.add(payaPillar);
+
+      // PayB Pillar
+      const paybPillar = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.8, 0.8, 4.8, 24),
+        new THREE.MeshStandardMaterial({ color: 0x8b5cf6, metalness: 0.6, roughness: 0.2 })
+      );
+      paybPillar.position.set(3.2, 2.4, 0);
+      ledgerPillarsGroup.add(paybPillar);
+
+      // Connecting Netting Stream Beam
+      const netBeamGeo = new THREE.CylinderGeometry(0.1, 0.1, 6.4, 16);
+      netBeamGeo.rotateZ(Math.PI / 2);
+      const netBeam = new THREE.Mesh(netBeamGeo, new THREE.MeshBasicMaterial({ color: 0xf59e0b }));
+      netBeam.position.set(0, 3.8, 0);
+      ledgerPillarsGroup.add(netBeam);
+
+      ledgerPillarsGroup.visible = false;
+      worldGroup.add(ledgerPillarsGroup);
+
+      // ── BUILD HOLOGRAPHIC RED QUARANTINE CAGE (Fraud Slide 4 & 6) ──
+      quarantineCageGroup = new THREE.Group();
+      quarantineCageGroup.position.set(-4.5, 2.5, 1.2);
+
+      const cageGeo = new THREE.CylinderGeometry(2.2, 2.2, 4.8, 8, 4, true);
+      const cageMat = new THREE.MeshBasicMaterial({ color: 0xf43f5e, wireframe: true, transparent: true, opacity: 0.85 });
+      const cage = new THREE.Mesh(cageGeo, cageMat);
+      quarantineCageGroup.add(cage);
+
+      const cageRing1 = new THREE.Mesh(new THREE.TorusGeometry(2.2, 0.06, 12, 32), new THREE.MeshBasicMaterial({ color: 0xf43f5e }));
+      cageRing1.rotation.x = Math.PI / 2;
+      cageRing1.position.y = 2.4;
+      quarantineCageGroup.add(cageRing1);
+
+      const cageRing2 = cageRing1.clone();
+      cageRing2.position.y = -2.4;
+      quarantineCageGroup.add(cageRing2);
+
+      quarantineCageGroup.visible = false;
+      worldGroup.add(quarantineCageGroup);
+
+      // ── CYBER DUST PARTICLES ──
+      const partGeo = new THREE.BufferGeometry();
+      const partCount = 450;
+      const partPos = new Float32Array(partCount * 3);
+      for (let i = 0; i < partCount * 3; i += 3) {
+        partPos[i] = (Math.random() - 0.5) * 50;
+        partPos[i + 1] = Math.random() * 22;
+        partPos[i + 2] = (Math.random() - 0.5) * 40;
+      }
+      partGeo.setAttribute('position', new THREE.BufferAttribute(partPos, 3));
+      const partMat = new THREE.PointsMaterial({ size: 0.08, color: 0x38bdf8, transparent: true, opacity: 0.65 });
+      cyberParticles = new THREE.Points(partGeo, partMat);
+      worldGroup.add(cyberParticles);
+
+      // Mouse drag controls for free orbit
+      canvas.addEventListener('mousedown', (e) => {
+        isUserDragging = true;
+        lastMouse = { x: e.clientX, y: e.clientY };
+      });
+      window.addEventListener('mouseup', () => { isUserDragging = false; });
+      window.addEventListener('mousemove', (e) => {
+        if (!isUserDragging) return;
+        const dx = e.clientX - lastMouse.x;
+        const dy = e.clientY - lastMouse.y;
+        targetWorldRotY += dx * 0.005;
+        targetWorldRotX = Math.max(-0.4, Math.min(0.5, targetWorldRotX + dy * 0.005));
+        lastMouse = { x: e.clientX, y: e.clientY };
+      });
+
+      // Touch controls
+      canvas.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 1) {
+          isUserDragging = true;
+          lastMouse = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+        }
+      });
+      window.addEventListener('touchend', () => { isUserDragging = false; });
+      window.addEventListener('touchmove', (e) => {
+        if (!isUserDragging || e.touches.length !== 1) return;
+        const dx = e.touches[0].clientX - lastMouse.x;
+        const dy = e.touches[0].clientY - lastMouse.y;
+        targetWorldRotY += dx * 0.006;
+        targetWorldRotX = Math.max(-0.4, Math.min(0.5, targetWorldRotX + dy * 0.006));
+        lastMouse = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+      });
+
+      createWorldBeacons();
+      animateLoop();
+    }
+
+    /* ─── CREATE 3D WORLD-TRACKING BEACONS ─── */
+    const beaconDefs = [
+      { id: 'payerPhone', label: 'PayA Customer (NPR 1,000 Vault)', color: '#10b981', anchor: anchors.payerPhone },
+      { id: 'payeePhone', label: 'PayB Merchant POS Terminal', color: '#8b5cf6', anchor: anchors.payeePhone },
+      { id: 'vault', label: 'Holographic Monotonic Vault', color: '#06b6d4', anchor: anchors.vault },
+      { id: 'cellTower', label: 'Cellular Mast: 0 Bars Offline', color: '#f43f5e', anchor: anchors.cellTower },
+      { id: 'opticalBeam', label: 'Optical QR Laser Handshake', color: '#10b981', anchor: anchors.opticalBeam },
+      { id: 'settlementCore', label: 'OfflinePay Settlement Core', color: '#10b981', anchor: anchors.settlementCore },
+      { id: 'quarantine', label: '🚩 Rogue Device Quarantined', color: '#f43f5e', anchor: anchors.quarantine },
+      { id: 'netting', label: 'Inter-Wallet Multilateral Netting', color: '#f59e0b', anchor: anchors.netting }
+    ];
+
+    function createWorldBeacons() {
+      const container = document.getElementById('world-labels');
+      container.innerHTML = '';
+      beaconDefs.forEach(b => {
+        const el = document.createElement('div');
+        el.className = 'world-beacon';
+        el.id = `beacon-${b.id}`;
+        el.innerHTML = `<span class="beacon-dot" style="background:${b.color};color:${b.color}"></span><span>${b.label}</span>`;
+        container.appendChild(el);
+      });
+    }
+
+    function updateWorldBeacons() {
+      const activeBeaconIds = slideConfigs[currentSlide].beacons || [];
+      beaconDefs.forEach(b => {
+        const el = document.getElementById(`beacon-${b.id}`);
+        if (!el) return;
+
+        if (activeBeaconIds.includes(b.id)) {
+          // Project 3D vector to 2D screen coordinates
+          const wp = b.anchor.clone().applyMatrix4(worldGroup.matrixWorld);
+          wp.project(camera);
+
+          // Check if in front of camera
+          if (wp.z < 1) {
+            const x = (wp.x * 0.5 + 0.5) * window.innerWidth;
+            const y = (-(wp.y * 0.5) + 0.5) * window.innerHeight;
+            el.style.left = `${x}px`;
+            el.style.top = `${y}px`;
+            el.classList.add('visible');
+          } else {
+            el.classList.remove('visible');
+          }
+        } else {
+          el.classList.remove('visible');
+        }
+      });
+    }
+
+    /* ─── ANIMATION RENDER LOOP ─── */
+    let lastTime = 0;
+    function animateLoop(now = 0) {
+      requestAnimationFrame(animateLoop);
+      const dt = (now - lastTime) * 0.001;
+      lastTime = now;
+
+      // Smooth camera interpolation
+      camera.position.x += (currentCamTarget.x - camera.position.x) * 0.045;
+      camera.position.y += (currentCamTarget.y - camera.position.y) * 0.045;
+      camera.position.z += (currentCamTarget.z - camera.position.z) * 0.045;
+
+      const currentLookAt = new THREE.Vector3(
+        currentCamTarget.lookX,
+        currentCamTarget.lookY,
+        currentCamTarget.lookZ
+      );
+      camera.lookAt(currentLookAt);
+
+      // Smooth world rotation
+      worldRotY += (targetWorldRotY - worldRotY) * 0.08;
+      worldRotX += (targetWorldRotX - worldRotX) * 0.08;
+      worldGroup.rotation.y = worldRotY;
+      worldGroup.rotation.x = worldRotX;
+
+      // Vault rotation & ring orbits
+      if (vaultGroup) {
+        vaultGroup.rotation.y += 0.012;
+        counterRings.forEach((ring, idx) => {
+          ring.rotation.z += 0.015 * (idx % 2 === 0 ? 1 : -1);
+        });
+      }
+
+      // Phone floating gentle bounce
+      if (payerPhoneGroup) payerPhoneGroup.position.y = 1.8 + Math.sin(now * 0.002) * 0.08;
+      if (payeePhoneGroup) payeePhoneGroup.position.y = 1.8 + Math.cos(now * 0.002) * 0.08;
+
+      // Tower signal wave pulsation
+      towerSignalRings.forEach((r, idx) => {
+        const s = 1.0 + Math.sin(now * 0.004 + idx * 0.8) * 0.15;
+        r.scale.set(s, s, s);
+      });
+
+      // Optical packet flow along the laser
+      if (opticalPacketsGroup && opticalPacketsGroup.visible) {
+        opticalPacketsGroup.children.forEach((p, idx) => {
+          p.position.x += 0.08;
+          if (p.position.x > 4.2) p.position.x = -4.2;
+        });
+      }
+
+      // Settlement Core floating rotation & scale
+      if (settlementCloudGroup) {
+        settlementCloudGroup.rotation.y += 0.008;
+        const targetScale = currentSlide >= 5 ? 1.0 : 0.001;
+        settlementCloudGroup.scale.lerp(new THREE.Vector3(targetScale, targetScale, targetScale), 0.05);
+      }
+
+      // Quarantine cage slow rotation
+      if (quarantineCageGroup && quarantineCageGroup.visible) {
+        quarantineCageGroup.rotation.y += 0.015;
+      }
+
+      // Cyber particles drift
+      if (cyberParticles) {
+        cyberParticles.rotation.y += 0.0006;
+      }
+
+      renderer.render(scene, camera);
+      updateWorldBeacons();
+    }
+
+    /* ─── SLIDE CONTROL & NAVIGATION ─── */
+    function initDots() {
+      const container = document.getElementById('dots-container');
+      container.innerHTML = '';
+      for (let i = 0; i < totalSlides; i++) {
+        const d = document.createElement('div');
+        d.className = `dot ${i === 0 ? 'active' : ''}`;
+        d.onclick = () => goToSlide(i);
+        container.appendChild(d);
+      }
+    }
+
+    function goToSlide(idx) {
+      if (idx < 0 || idx >= totalSlides) return;
+      currentSlide = idx;
+      initAudio();
+      playWhoosh();
+
+      // Update Card Visibility
+      document.querySelectorAll('.pitch-card').forEach((card, i) => {
+        card.classList.toggle('active', i === idx);
+      });
+
+      // Update Navigation Dots
+      document.querySelectorAll('.dot').forEach((dot, i) => {
+        dot.classList.toggle('active', i === idx);
+      });
+
+      const config = slideConfigs[idx];
+      currentCamTarget = config.cam;
+
+      // Update Ambient Backdrop & Theme
+      document.getElementById('ambient-backdrop').style.background =
+        `radial-gradient(circle at 75% 45%, ${config.accentGlow} 0%, transparent 65%)`;
+
+      // Update Scene Status Pill
+      const statusPill = document.getElementById('scene-status-pill');
+      const statusText = document.getElementById('scene-status-text');
+      statusText.textContent = config.statusText;
+      statusPill.style.color = config.statusColor;
+
+      // Contextual 3D Object Toggles
+      laserBeamMesh.visible = (idx === 3);
+      opticalPacketsGroup.visible = (idx === 3);
+      ledgerPillarsGroup.visible = (idx === 7);
+      quarantineCageGroup.visible = (idx === 4 || idx === 6);
+
+      // Tower Signal color (Red for offline 0-4, Green for online 5-7)
+      const towerColor = idx < 5 ? 0xf43f5e : 0x10b981;
+      towerSignalRings.forEach(r => r.material.color.setHex(towerColor));
+
+      // Reset world drag angle slightly towards center on slide transition
+      targetWorldRotY = 0.25;
+      targetWorldRotX = 0.12;
+    }
+
+    /* ─── INTERACTIVE SIMULATION FLOW TRIGGERS ─── */
+    function simulatePaymentFlow() {
+      initAudio();
+      playScanLaser();
+      laserBeamMesh.visible = true;
+      opticalPacketsGroup.visible = true;
+
+      const btn = document.getElementById('btn-trigger-pay');
+      if (btn) btn.innerHTML = '<span>⏳ Handshake Verifying...</span>';
+
+      setTimeout(() => {
+        playChime();
+        if (btn) btn.innerHTML = '<span>✅ NPR 200.00 Verified!</span>';
+        setTimeout(() => {
+          if (btn) btn.innerHTML = '<span>⚡ Trigger Optical P2P Payment</span>';
+        }, 2500);
+      }, 700);
+    }
+
+    function simulateAttackFlow() {
+      initAudio();
+      playAlarm();
+      quarantineCageGroup.visible = true;
+
+      // Flash vault red
+      const btn = document.getElementById('btn-trigger-attack');
+      if (btn) btn.innerHTML = '<span>🚨 Reused Counter #1 Blocked!</span>';
+
+      targetWorldRotY += 0.4; // dramatic camera angle jump
+
+      setTimeout(() => {
+        if (btn) btn.innerHTML = '<span>🚨 Execute Rollback &amp; Double-Spend Attack</span>';
+      }, 3000);
+    }
+
+    function simulateSyncFlow() {
+      initAudio();
+      playCoins();
+      if (settlementCloudGroup) {
+        settlementCloudGroup.scale.set(1.4, 1.4, 1.4);
+        setTimeout(() => settlementCloudGroup.scale.set(1.0, 1.0, 1.0), 400);
+      }
+    }
+
+    /* ─── PRESENTATION TIMER & AUTOPLAY ─── */
+    function updateTimer() {
+      const elapsed = Math.floor((Date.now() - presentationStartTime) / 1000);
+      const m = String(Math.floor(elapsed / 60)).padStart(2, '0');
+      const s = String(elapsed % 60).padStart(2, '0');
+      document.getElementById('timer-box').textContent = `${m}:${s}`;
+    }
+    setInterval(updateTimer, 1000);
+
+    function toggleAutoplay() {
+      const btn = document.getElementById('btn-autoplay');
+      if (autoplayTimer) {
+        clearInterval(autoplayTimer);
+        autoplayTimer = null;
+        btn.textContent = '▶ Auto';
+        btn.style.color = '#fff';
+      } else {
+        btn.textContent = '⏸ Pause';
+        btn.style.color = 'var(--emerald)';
+        autoplayTimer = setInterval(() => {
+          goToSlide((currentSlide + 1) % totalSlides);
+        }, 12000);
+      }
+    }
+
+    function toggleSound() {
+      soundOn = !soundOn;
+      const btn = document.getElementById('btn-sound');
+      btn.textContent = soundOn ? '🔊 Sound' : '🔇 Muted';
+      btn.style.color = soundOn ? '#fff' : 'var(--rose)';
+    }
+
+    function toggleFullscreen() {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      } else {
+        document.exitFullscreen().catch(() => {});
+      }
+    }
+
+    /* ─── KEYBOARD SHORTCUTS ─── */
+    window.addEventListener('keydown', (e) => {
+      initAudio();
+      if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') {
+        e.preventDefault();
+        goToSlide((currentSlide + 1) % totalSlides);
+      } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+        e.preventDefault();
+        goToSlide((currentSlide - 1 + totalSlides) % totalSlides);
+      } else if (e.key === 'f' || e.key === 'F') {
+        toggleFullscreen();
+      } else if (e.key === 's' || e.key === 'S') {
+        toggleSound();
+      } else if (e.key === 'a' || e.key === 'A') {
+        toggleAutoplay();
+      } else if (e.key >= '1' && e.key <= '8') {
+        goToSlide(parseInt(e.key) - 1);
+      }
+    });
+
+    /* ─── BUTTON EVENT LISTENERS ─── */
+    document.getElementById('btn-fs').addEventListener('click', toggleFullscreen);
+    document.getElementById('btn-autoplay').addEventListener('click', toggleAutoplay);
+    document.getElementById('btn-sound').addEventListener('click', toggleSound);
+
+    // Bootstrap
+    window.addEventListener('DOMContentLoaded', () => {
+      initDots();
+      init3DStage();
+    });
+  </script>
+</body>
+</html>

@@ -54,6 +54,7 @@ for (const id of ['paya', 'payb']) app.use(`/${id}`, express.static(path.join(ro
 app.use('/sdk', express.static(path.join(root, 'sdk')));
 app.use('/core', express.static(path.join(root, 'core')));
 app.use('/dashboard', express.static(path.join(root, 'apps', 'dashboard')));
+app.use('/presentation', express.static(path.join(root, 'apps', 'presentation')));
 app.use('/vendor/qrcode.js', (req, res) => res.sendFile(path.join(root, 'node_modules', 'qrcode-generator', 'qrcode.js')));
 app.use('/vendor/jsQR.js', (req, res) => res.sendFile(path.join(root, 'node_modules', 'jsqr', 'dist', 'jsQR.js')));
 app.get('/', (req, res) => res.sendFile(path.join(root, 'apps', 'home.html')));
